@@ -10,123 +10,231 @@ function flatMat(color: number, roughness = 0.65, metalness = 0.08): THREE.MeshS
 }
 
 /**
- * Low-poly Catan Settlement (small house with pitched roof, chimney, and warm windows).
+ * Low-poly Catan Settlement (Tier 1: cozy miniature village cluster with
+ * two cottages, rustic fence, and a little village tree).
  */
 export function createSettlementMesh(colorNum: number): THREE.Group {
   const group = new THREE.Group();
-  const mainMat = flatMat(colorNum, 0.55, 0.1);
-  const roofColor = new THREE.Color(colorNum).multiplyScalar(0.82).getHex();
-  const roofMat = flatMat(roofColor, 0.65, 0.08);
+  const wallMat = flatMat(0xf2eadc, 0.8);
+  const roofMat = flatMat(colorNum, 0.55, 0.1);
+  const darkRoofColor = new THREE.Color(colorNum).multiplyScalar(0.8).getHex();
+  const darkRoofMat = flatMat(darkRoofColor, 0.62, 0.08);
+  const woodMat = flatMat(0x7c5534, 0.9);
   const windowMat = new THREE.MeshStandardMaterial({
     color: 0xfff0b3,
     emissive: 0xffc857,
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.5,
     roughness: 0.4,
   });
 
-  // Base pedestal
+  // Rustic village cobblestone & grass plot
   const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.27, 0.06, 6),
-    flatMat(0xebe3d5, 0.85)
+    new THREE.CylinderGeometry(0.32, 0.35, 0.055, 7),
+    flatMat(0x88a85b, 0.9)
   );
-  base.position.y = 0.03;
+  base.position.y = 0.028;
   base.castShadow = true;
   base.receiveShadow = true;
   group.add(base);
 
-  // House walls
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.24), mainMat);
-  walls.position.y = 0.18;
-  walls.castShadow = true;
-  walls.receiveShadow = true;
-  group.add(walls);
+  // Main cottage
+  const mainHouse = new THREE.Group();
+  const walls1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.17, 0.18), wallMat);
+  walls1.position.y = 0.085;
+  walls1.castShadow = true;
+  walls1.receiveShadow = true;
+  mainHouse.add(walls1);
 
-  // Pitched roof (triangular prism via 3-sided cylinder rotated)
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.34, 3), roofMat);
-  roof.rotation.z = Math.PI / 2;
-  roof.rotation.x = Math.PI / 6;
-  roof.position.y = 0.36;
-  roof.scale.set(1, 1, 1.05);
-  roof.castShadow = true;
-  roof.receiveShadow = true;
-  group.add(roof);
+  const roof1 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.25, 3), roofMat);
+  roof1.rotation.z = Math.PI / 2;
+  roof1.rotation.x = Math.PI / 6;
+  roof1.position.y = 0.22;
+  roof1.castShadow = true;
+  mainHouse.add(roof1);
 
-  // Tiny chimney
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.06), roofMat);
-  chimney.position.set(0.08, 0.42, 0.06);
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.045), darkRoofMat);
+  chimney.position.set(0.06, 0.27, 0.04);
   chimney.castShadow = true;
-  group.add(chimney);
+  mainHouse.add(chimney);
 
-  // Warm window glow on front & back
-  const winFront = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.02), windowMat);
-  winFront.position.set(0, 0.19, 0.125);
-  group.add(winFront);
+  const win1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.055, 0.19), windowMat);
+  win1.position.set(0, 0.095, 0);
+  mainHouse.add(win1);
 
-  const winBack = winFront.clone();
-  winBack.position.z = -0.125;
-  group.add(winBack);
+  mainHouse.position.set(-0.07, 0.055, -0.05);
+  mainHouse.rotation.y = 0.25;
+  group.add(mainHouse);
+
+  // Secondary smaller village hut
+  const sideHut = new THREE.Group();
+  const walls2 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.13, 0.14), wallMat);
+  walls2.position.y = 0.065;
+  walls2.castShadow = true;
+  sideHut.add(walls2);
+
+  const roof2 = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.18, 3), darkRoofMat);
+  roof2.rotation.z = Math.PI / 2;
+  roof2.rotation.x = Math.PI / 6;
+  roof2.position.y = 0.17;
+  roof2.castShadow = true;
+  sideHut.add(roof2);
+
+  const win2 = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.15), windowMat);
+  win2.position.set(0, 0.07, 0);
+  sideHut.add(win2);
+
+  sideHut.position.set(0.12, 0.055, 0.08);
+  sideHut.rotation.y = -0.55;
+  group.add(sideHut);
+
+  // Tiny village pine tree
+  const treeTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.09, 5), woodMat);
+  treeTrunk.position.set(-0.15, 0.1, 0.13);
+  group.add(treeTrunk);
+
+  const treeCrown = new THREE.Mesh(
+    new THREE.ConeGeometry(0.075, 0.17, 5),
+    flatMat(0x3a7a42, 0.88)
+  );
+  treeCrown.position.set(-0.15, 0.19, 0.13);
+  treeCrown.castShadow = true;
+  group.add(treeCrown);
+
+  // Small wooden village fence along one edge
+  for (let i = 0; i < 3; i++) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.065, 0.02), woodMat);
+    post.position.set(0.06 + i * 0.065, 0.085, -0.15);
+    group.add(post);
+  }
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.015, 0.015), woodMat);
+  rail.position.set(0.125, 0.1, -0.15);
+  group.add(rail);
 
   return group;
 }
 
 /**
- * Low-poly Catan City (fortified keep with main hall + tall watchtower spire).
+ * Low-poly Catan City (Tier 2: grand walled medieval metropolis with stone
+ * battlements, dense multi-story urban blocks, and tall twin citadel spires).
  */
 export function createCityMesh(colorNum: number): THREE.Group {
   const group = new THREE.Group();
-  const mainMat = flatMat(colorNum, 0.5, 0.14);
-  const roofColor = new THREE.Color(colorNum).multiplyScalar(0.78).getHex();
-  const roofMat = flatMat(roofColor, 0.6, 0.12);
+  const accentMat = flatMat(colorNum, 0.48, 0.14);
+  const darkAccentColor = new THREE.Color(colorNum).multiplyScalar(0.75).getHex();
+  const darkAccentMat = flatMat(darkAccentColor, 0.58, 0.12);
+  const stoneMat = flatMat(0xd6cfc2, 0.85, 0.05);
+  const darkStoneMat = flatMat(0xa8a095, 0.88, 0.06);
   const windowMat = new THREE.MeshStandardMaterial({
     color: 0xfff0b3,
     emissive: 0xffc857,
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0.65,
     roughness: 0.35,
   });
 
-  // Stone courtyard base
+  // Elevated stone city foundation
   const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.32, 0.35, 0.07, 6),
-    flatMat(0xd9d2c5, 0.85)
+    new THREE.CylinderGeometry(0.4, 0.44, 0.08, 6),
+    darkStoneMat
   );
-  base.position.y = 0.035;
+  base.position.y = 0.04;
   base.castShadow = true;
   base.receiveShadow = true;
   group.add(base);
 
-  // Lower hall
-  const hall = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.28), mainMat);
-  hall.position.set(0.04, 0.2, 0);
-  hall.castShadow = true;
-  hall.receiveShadow = true;
-  group.add(hall);
+  // Perimeter city walls with corner turrets (hexagonal fortress ring)
+  for (let i = 0; i < 6; i++) {
+    const angle = (i * Math.PI) / 3;
+    const tx = Math.sin(angle) * 0.34;
+    const tz = Math.cos(angle) * 0.34;
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.22, 6), stoneMat);
+    turret.position.set(tx, 0.15, tz);
+    turret.castShadow = true;
+    group.add(turret);
 
-  // Hall roof
-  const hallRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.32, 3), roofMat);
-  hallRoof.rotation.z = Math.PI / 2;
-  hallRoof.rotation.x = Math.PI / 6;
-  hallRoof.position.set(0.11, 0.38, 0);
-  hallRoof.castShadow = true;
-  group.add(hallRoof);
+    // Wall segment connecting turret i to i+1
+    const nextAngle = ((i + 1) * Math.PI) / 3;
+    const nx = Math.sin(nextAngle) * 0.34;
+    const nz = Math.cos(nextAngle) * 0.34;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.16, 0.32), stoneMat);
+    wall.position.set((tx + nx) / 2, 0.12, (tz + nz) / 2);
+    wall.rotation.y = Math.atan2(nx - tx, nz - tz);
+    wall.castShadow = true;
+    group.add(wall);
+  }
 
-  // Watchtower
-  const tower = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.54, 0.22), mainMat);
-  tower.position.set(-0.11, 0.34, 0);
-  tower.castShadow = true;
-  tower.receiveShadow = true;
-  group.add(tower);
+  // Dense inner urban district buildings (varying heights for a real city skyline)
+  const blocks: Array<[number, number, number, number, number, boolean]> = [
+    // [x, z, w, h, d, usePlayerColorBody]
+    [0.14, 0.1, 0.18, 0.32, 0.16, true],
+    [-0.15, 0.12, 0.17, 0.28, 0.16, false],
+    [0.14, -0.12, 0.16, 0.38, 0.16, false],
+    [-0.14, -0.14, 0.18, 0.26, 0.15, true],
+  ];
 
-  // Tower spire
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.28, 4), roofMat);
-  spire.rotation.y = Math.PI / 4;
-  spire.position.set(-0.11, 0.75, 0);
-  spire.castShadow = true;
-  group.add(spire);
+  for (const [bx, bz, bw, bh, bd, useAccent] of blocks) {
+    const bldg = new THREE.Mesh(
+      new THREE.BoxGeometry(bw, bh, bd),
+      useAccent ? accentMat : stoneMat
+    );
+    bldg.position.set(bx, 0.08 + bh / 2, bz);
+    bldg.castShadow = true;
+    bldg.receiveShadow = true;
+    group.add(bldg);
 
-  // Glowing tower windows
-  const win = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.23), windowMat);
-  win.position.set(-0.11, 0.45, 0);
-  group.add(win);
+    // Colored pitched or stepped roof cap
+    const cap = new THREE.Mesh(
+      new THREE.ConeGeometry(Math.max(bw, bd) * 0.72, 0.12, 4),
+      useAccent ? darkAccentMat : accentMat
+    );
+    cap.rotation.y = Math.PI / 4;
+    cap.position.set(bx, 0.08 + bh + 0.06, bz);
+    cap.castShadow = true;
+    group.add(cap);
+
+    // Warm city window band
+    const winBand = new THREE.Mesh(
+      new THREE.BoxGeometry(bw + 0.012, 0.045, bd + 0.012),
+      windowMat
+    );
+    winBand.position.set(bx, 0.08 + bh * 0.65, bz);
+    group.add(winBand);
+  }
+
+  // Tall central Citadel / Cathedral Spire (grand city landmark)
+  const mainTower = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.2), accentMat);
+  mainTower.position.set(-0.02, 0.39, -0.01);
+  mainTower.castShadow = true;
+  mainTower.receiveShadow = true;
+  group.add(mainTower);
+
+  const mainSpire = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 4), darkAccentMat);
+  mainSpire.rotation.y = Math.PI / 4;
+  mainSpire.position.set(-0.02, 0.86, -0.01);
+  mainSpire.castShadow = true;
+  group.add(mainSpire);
+
+  // Twin glowing window rows on the central tower
+  for (const wy of [0.46, 0.58]) {
+    const tWin = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.055, 0.08), windowMat);
+    tWin.position.set(-0.02, wy, -0.01);
+    group.add(tWin);
+
+    const tWinCross = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.055, 0.215), windowMat);
+    tWinCross.position.set(-0.02, wy, -0.01);
+    group.add(tWinCross);
+  }
+
+  // Secondary companion spire for authentic metropolis silhouette
+  const subTower = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 0.12), stoneMat);
+  subTower.position.set(0.11, 0.3, -0.09);
+  subTower.castShadow = true;
+  group.add(subTower);
+
+  const subSpire = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.2, 4), accentMat);
+  subSpire.rotation.y = Math.PI / 4;
+  subSpire.position.set(0.11, 0.62, -0.09);
+  subSpire.castShadow = true;
+  group.add(subSpire);
 
   return group;
 }

@@ -150,34 +150,83 @@ function decorateForest(group: THREE.Group, rng: () => number) {
 }
 
 function decorateHills(group: THREE.Group, rng: () => number) {
-  const mounds: Array<[number, number, number, number]> = [
-    [-0.65, -0.45, 0.55, 0.42],
-    [0.58, -0.52, 0.62, 0.52],
-    [0.72, 0.35, 0.48, 0.36],
-    [-0.55, 0.58, 0.58, 0.45],
+  // Terraced open-pit clay quarry / brickworks (flat-topped boxy steps instead of pointed cones)
+  const terraceColors = [0xb35432, 0xc4633c, 0x9c4527];
+  const terraces: Array<[number, number, number, number, number, number]> = [
+    // [x, z, width, height, depth, rotY]
+    [-0.68, -0.42, 0.72, 0.22, 0.56, 0.25],
+    [-0.74, -0.46, 0.48, 0.38, 0.36, 0.25],
+    [0.64, -0.46, 0.68, 0.2, 0.52, -0.35],
+    [0.7, -0.5, 0.42, 0.36, 0.32, -0.35],
+    [-0.58, 0.58, 0.66, 0.22, 0.48, -0.2],
+    [-0.62, 0.62, 0.4, 0.34, 0.28, -0.2],
   ];
 
-  for (const [x, z, radius, height] of mounds) {
-    const moundGeo = new THREE.ConeGeometry(radius, height, 6);
-    const mound = new THREE.Mesh(
-      moundGeo,
-      flatMat(rng() > 0.5 ? 0xb85835 : 0xc96940, 0.9)
+  for (let i = 0; i < terraces.length; i++) {
+    const [x, z, w, h, d, rot] = terraces[i];
+    const block = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      flatMat(terraceColors[i % terraceColors.length], 0.92)
     );
-    mound.position.set(x, TILE_TOP_Y + height / 2 - 0.04, z);
-    mound.rotation.y = rng() * Math.PI;
-    mound.castShadow = true;
-    mound.receiveShadow = true;
-    group.add(mound);
+    block.position.set(x, TILE_TOP_Y + h / 2 - 0.02, z);
+    block.rotation.y = rot;
+    block.castShadow = true;
+    block.receiveShadow = true;
+    group.add(block);
   }
 
-  // Little stacked clay bricks
-  const brickMat = flatMat(0x9e3b24, 0.85);
-  for (let i = 0; i < 4; i++) {
-    const brick = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.1), brickMat);
-    brick.position.set(-0.78 + (i % 2) * 0.16, TILE_TOP_Y + 0.045 + Math.floor(i / 2) * 0.09, 0.08);
-    brick.rotation.y = 0.4;
-    brick.castShadow = true;
-    group.add(brick);
+  // Small brick kiln / quarry furnace with chimney
+  const kilnGroup = new THREE.Group();
+  const kilnBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.34, 0.24, 0.3),
+    flatMat(0x8c3b24, 0.88)
+  );
+  kilnBody.position.y = 0.12;
+  kilnBody.castShadow = true;
+  kilnBody.receiveShadow = true;
+  kilnGroup.add(kilnBody);
+
+  const kilnChimney = new THREE.Mesh(
+    new THREE.BoxGeometry(0.1, 0.28, 0.1),
+    flatMat(0x6e2d1b, 0.9)
+  );
+  kilnChimney.position.set(0.08, 0.28, -0.04);
+  kilnChimney.castShadow = true;
+  kilnGroup.add(kilnChimney);
+
+  const furnaceGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.1, 0.03),
+    new THREE.MeshStandardMaterial({
+      color: 0xff9f43,
+      emissive: 0xff6b2b,
+      emissiveIntensity: 0.7,
+      roughness: 0.4,
+    })
+  );
+  furnaceGlow.position.set(-0.04, 0.08, 0.155);
+  kilnGroup.add(furnaceGlow);
+
+  kilnGroup.position.set(0.68, TILE_TOP_Y, 0.38);
+  kilnGroup.rotation.y = -0.6 + (rng() - 0.5) * 0.2;
+  group.add(kilnGroup);
+
+  // Crisp stacked red clay bricks (2 neat stacks)
+  const brickMat = flatMat(0x9e3620, 0.84);
+  const stackPositions: Array<[number, number, number]> = [
+    [-0.82, 0.06, 0.35],
+    [0.2, 0.78, -0.25],
+  ];
+  for (const [sx, sz, sRot] of stackPositions) {
+    const stack = new THREE.Group();
+    for (let i = 0; i < 4; i++) {
+      const brick = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.085, 0.095), brickMat);
+      brick.position.set((i % 2) * 0.19 - 0.095, 0.045 + Math.floor(i / 2) * 0.088, 0);
+      brick.castShadow = true;
+      stack.add(brick);
+    }
+    stack.position.set(sx, TILE_TOP_Y, sz);
+    stack.rotation.y = sRot;
+    group.add(stack);
   }
 }
 
@@ -242,42 +291,103 @@ function decoratePasture(group: THREE.Group, rng: () => number) {
   group.add(rail);
 }
 
-function decorateFields(group: THREE.Group, rng: () => number) {
-  // Golden wheat plots / furrowed rows
-  const patchMat = flatMat(0xe6b83a, 0.88);
-  const baleMat = flatMat(0xd49c2a, 0.9);
+function addWheatCluster(parent: THREE.Group, x: number, z: number, rng: () => number) {
+  const cluster = new THREE.Group();
+  const stalkColors = [0xefc042, 0xe2ad2f, 0xf5cd5b];
 
-  const plots: Array<[number, number, number]> = [
-    [-0.65, -0.42, 0.3],
-    [0.62, -0.48, -0.4],
-    [0.65, 0.48, 0.5],
-    [-0.58, 0.52, -0.2],
-  ];
+  // Low soil bed under the wheat patch
+  const soil = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.3, 0.03, 6),
+    flatMat(0xa87e3a, 0.95)
+  );
+  soil.position.y = 0.015;
+  soil.receiveShadow = true;
+  cluster.add(soil);
 
-  for (const [x, z, rot] of plots) {
-    const patch = new THREE.Group();
-    for (let row = -1; row <= 1; row++) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.11, 0.11), patchMat);
-      strip.position.set(0, 0.055, row * 0.16);
-      strip.castShadow = true;
-      strip.receiveShadow = true;
-      patch.add(strip);
-    }
-    patch.position.set(x, TILE_TOP_Y, z);
-    patch.rotation.y = rot;
-    group.add(patch);
+  // Upright golden wheat sheaves / stalks
+  for (let i = 0; i < 7; i++) {
+    const angle = (i / 7) * Math.PI * 2 + rng() * 0.5;
+    const dist = i === 0 ? 0 : 0.09 + rng() * 0.12;
+    const h = 0.26 + rng() * 0.12;
+    const stalk = new THREE.Mesh(
+      new THREE.ConeGeometry(0.055, h, 5),
+      flatMat(stalkColors[i % stalkColors.length], 0.85)
+    );
+    stalk.position.set(Math.cos(angle) * dist, h / 2 + 0.02, Math.sin(angle) * dist);
+    stalk.rotation.z = (rng() - 0.5) * 0.25;
+    stalk.rotation.x = (rng() - 0.5) * 0.25;
+    stalk.castShadow = true;
+    cluster.add(stalk);
   }
 
-  // Hay bales
-  for (let i = 0; i < 3; i++) {
-    const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.16, 7), baleMat);
+  cluster.position.set(x, TILE_TOP_Y, z);
+  parent.add(cluster);
+}
+
+function addMiniWindmill(parent: THREE.Group, x: number, z: number, rotY: number) {
+  const mill = new THREE.Group();
+
+  const tower = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.18, 0.44, 6),
+    flatMat(0xefe6d5, 0.85)
+  );
+  tower.position.y = 0.22;
+  tower.castShadow = true;
+  tower.receiveShadow = true;
+  mill.add(tower);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(0.15, 0.18, 6),
+    flatMat(0xb54834, 0.8)
+  );
+  roof.position.y = 0.52;
+  roof.castShadow = true;
+  mill.add(roof);
+
+  // Wooden windmill sails
+  const sailGroup = new THREE.Group();
+  const bladeMat = flatMat(0xd9c298, 0.8);
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.48, 0.015), bladeMat);
+  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 0.015), bladeMat);
+  sailGroup.add(b1, b2);
+  sailGroup.position.set(0, 0.36, 0.14);
+  sailGroup.rotation.z = 0.35;
+  mill.add(sailGroup);
+
+  mill.position.set(x, TILE_TOP_Y, z);
+  mill.rotation.y = rotY;
+  parent.add(mill);
+}
+
+function decorateFields(group: THREE.Group, rng: () => number) {
+  // Golden wheat clusters arranged naturally around the center token
+  const wheatSpots: Array<[number, number]> = [
+    [-0.68, -0.4],
+    [-0.22, -0.82],
+    [0.54, -0.62],
+    [0.74, 0.15],
+    [0.44, 0.72],
+    [-0.58, 0.56],
+    [-0.86, 0.12],
+  ];
+  for (const [wx, wz] of wheatSpots) {
+    addWheatCluster(group, wx + (rng() - 0.5) * 0.08, wz + (rng() - 0.5) * 0.08, rng);
+  }
+
+  // Iconic miniature farm windmill on one edge
+  addMiniWindmill(group, 0.72, -0.36, -0.65);
+
+  // Two tidy round hay bales
+  const baleMat = flatMat(0xd69f2d, 0.9);
+  const baleSpots: Array<[number, number]> = [
+    [-0.08, 0.82],
+    [0.14, 0.78],
+  ];
+  for (const [bx, bz] of baleSpots) {
+    const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.15, 8), baleMat);
     bale.rotation.z = Math.PI / 2;
     bale.rotation.y = rng() * Math.PI;
-    bale.position.set(
-      (i - 1) * 0.22,
-      TILE_TOP_Y + 0.08,
-      0.82 + (rng() - 0.5) * 0.1
-    );
+    bale.position.set(bx, TILE_TOP_Y + 0.085, bz);
     bale.castShadow = true;
     group.add(bale);
   }
@@ -337,37 +447,88 @@ function decorateMountains(group: THREE.Group, rng: () => number) {
   }
 }
 
+function addSandDuneRidge(
+  parent: THREE.Group,
+  x: number,
+  z: number,
+  length: number,
+  width: number,
+  height: number,
+  rotY: number,
+  color: number
+) {
+  // Sculpted asymmetric low-poly sand mountain ridge (triangular prism tapered at both ends)
+  const geo = new THREE.ConeGeometry(1, height, 4);
+  geo.rotateY(Math.PI / 4);
+  const ridge = new THREE.Mesh(geo, flatMat(color, 0.94));
+  ridge.scale.set(length * 0.5, 1, width * 0.5);
+  ridge.position.set(x, TILE_TOP_Y + height / 2 - 0.03, z);
+  ridge.rotation.y = rotY;
+  ridge.castShadow = true;
+  ridge.receiveShadow = true;
+  parent.add(ridge);
+}
+
 function decorateDesert(group: THREE.Group, rng: () => number) {
-  // Low-poly sand dunes
-  const duneMat = flatMat(0xdcb870, 0.94);
-  const dunes: Array<[number, number, number]> = [
-    [-0.65, -0.45, 0.55],
-    [0.64, 0.45, 0.52],
-  ];
-  for (const [x, z, r] of dunes) {
-    const dune = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), duneMat);
-    dune.scale.set(1.2, 0.28, 0.9);
-    dune.position.set(x, TILE_TOP_Y + 0.01, z);
-    dune.rotation.y = rng() * Math.PI;
-    dune.receiveShadow = true;
-    group.add(dune);
+  // Layered wind-swept sand mountains / dune ridges (沙山)
+  addSandDuneRidge(group, -0.58, -0.48, 1.05, 0.62, 0.44, 0.45, 0xe2bf78);
+  addSandDuneRidge(group, -0.32, -0.78, 0.72, 0.46, 0.3, 0.2, 0xd8b168);
+  addSandDuneRidge(group, 0.62, 0.48, 1.0, 0.58, 0.4, -0.55, 0xe0ba70);
+  addSandDuneRidge(group, 0.3, 0.78, 0.68, 0.42, 0.26, -0.35, 0xd4aa5f);
+
+  // Desert sandstone rocks & stone-ore outcrops (石矿元素)
+  const rockMat = flatMat(0x8d8274, 0.9);
+  const darkRockMat = flatMat(0x6e6862, 0.88, 0.12);
+  const oreCrystalMat = flatMat(0x52647a, 0.35, 0.55);
+
+  const rockGroup = new THREE.Group();
+  const mainBoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), rockMat);
+  mainBoulder.scale.set(1.2, 0.85, 0.95);
+  mainBoulder.position.set(0, 0.14, 0);
+  mainBoulder.castShadow = true;
+  mainBoulder.receiveShadow = true;
+  rockGroup.add(mainBoulder);
+
+  const sideRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15, 0), darkRockMat);
+  sideRock.position.set(0.2, 0.09, 0.1);
+  sideRock.castShadow = true;
+  rockGroup.add(sideRock);
+
+  // Small exposed mineral ore veins in the desert rock
+  for (let i = 0; i < 2; i++) {
+    const vein = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), oreCrystalMat);
+    vein.position.set(-0.08 + i * 0.16, 0.24 - i * 0.05, 0.12);
+    vein.rotation.set(rng(), rng(), rng());
+    vein.castShadow = true;
+    rockGroup.add(vein);
   }
+
+  rockGroup.position.set(0.68, TILE_TOP_Y, -0.42);
+  rockGroup.rotation.y = rng() * Math.PI;
+  group.add(rockGroup);
+
+  // Secondary smaller desert rock cluster
+  const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), rockMat);
+  pebble.scale.set(1.2, 0.7, 1.0);
+  pebble.position.set(-0.78, TILE_TOP_Y + 0.07, 0.22);
+  pebble.castShadow = true;
+  group.add(pebble);
 
   // Low-poly cacti
   const cactusMat = flatMat(0x4a7c45, 0.88);
   const cactusSpots: Array<[number, number]> = [
-    [0.65, -0.52],
-    [-0.68, 0.48],
+    [0.22, -0.78],
+    [-0.64, 0.56],
   ];
   for (const [cx, cz] of cactusSpots) {
     const cactus = new THREE.Group();
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.38, 6), cactusMat);
-    stem.position.y = 0.19;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.34, 6), cactusMat);
+    stem.position.y = 0.17;
     stem.castShadow = true;
     cactus.add(stem);
 
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.18, 5), cactusMat);
-    arm.position.set(0.09, 0.22, 0);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.16, 5), cactusMat);
+    arm.position.set(0.08, 0.2, 0);
     arm.rotation.z = -0.6;
     arm.castShadow = true;
     cactus.add(arm);
