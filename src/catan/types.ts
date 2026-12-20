@@ -109,3 +109,71 @@ export function getTokenPips(num: number | null): number {
   if (num === null) return 0;
   return 6 - Math.abs(7 - num);
 }
+
+export type PlayerId = 'red' | 'blue' | 'orange' | 'white';
+
+export type BuildMode = 'inspect' | 'settlement' | 'city' | 'road';
+
+export type BuildingType = 'settlement' | 'city';
+
+export interface PlayerMeta {
+  id: PlayerId;
+  nameZh: string;
+  colorHex: string;
+  colorNum: number;
+}
+
+export const PLAYERS: PlayerMeta[] = [
+  { id: 'red', nameZh: '红方', colorHex: '#e04f43', colorNum: 0xd9483b },
+  { id: 'blue', nameZh: '蓝方', colorHex: '#3b82f6', colorNum: 0x2f76e6 },
+  { id: 'orange', nameZh: '橙方', colorHex: '#f59e0b', colorNum: 0xe68a19 },
+  { id: 'white', nameZh: '白方', colorHex: '#e5e7eb', colorNum: 0xe8e4dc },
+];
+
+export const PLAYER_MAP: Record<PlayerId, PlayerMeta> = {
+  red: PLAYERS[0],
+  blue: PLAYERS[1],
+  orange: PLAYERS[2],
+  white: PLAYERS[3],
+};
+
+export interface BoardVertex {
+  id: string;
+  x: number;
+  z: number;
+  adjacentVertexIds: string[];
+  adjacentEdgeIds: string[];
+  adjacentTileIds: string[];
+}
+
+export interface BoardEdge {
+  id: string;
+  v1: string;
+  v2: string;
+  midX: number;
+  midZ: number;
+  angle: number;
+  length: number;
+}
+
+export interface BoardGraph {
+  vertices: Map<string, BoardVertex>;
+  edges: Map<string, BoardEdge>;
+}
+
+export interface PlacedBuilding {
+  vertexId: string;
+  playerId: PlayerId;
+  type: BuildingType;
+}
+
+export interface PlacedRoad {
+  edgeId: string;
+  playerId: PlayerId;
+}
+
+export type BuildAction =
+  | { kind: 'settlement'; vertexId: string; playerId: PlayerId }
+  | { kind: 'city'; vertexId: string; playerId: PlayerId }
+  | { kind: 'road'; edgeId: string; playerId: PlayerId };
+
