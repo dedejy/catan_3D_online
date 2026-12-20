@@ -1,0 +1,111 @@
+export type ResourceType =
+  | 'wood'
+  | 'brick'
+  | 'sheep'
+  | 'wheat'
+  | 'ore'
+  | 'desert';
+
+export interface HexTileData {
+  id: string;
+  q: number;
+  r: number;
+  resource: ResourceType;
+  numberToken: number | null;
+  seed: number;
+}
+
+export interface HarborData {
+  id: string;
+  q: number;
+  r: number;
+  edgeDirection: number; // 0..5 pointing inward toward the island
+  ratio: '3:1' | '2:1';
+  resource?: Exclude<ResourceType, 'desert'>;
+}
+
+export interface ResourceMeta {
+  nameZh: string;
+  terrainZh: string;
+  nameEn: string;
+  terrainEn: string;
+  accentColor: string;
+  topColor: number;
+  cliffColor: number;
+  icon: string;
+  description: string;
+}
+
+export const RESOURCE_META: Record<ResourceType, ResourceMeta> = {
+  wood: {
+    nameZh: '木材',
+    terrainZh: '森林',
+    nameEn: 'Lumber',
+    terrainEn: 'Forest',
+    accentColor: '#3a7d44',
+    topColor: 0x3f7a44,
+    cliffColor: 0x6b533b,
+    icon: '🌲',
+    description: '茂密的松林，产出用于修建道路与定居点的木材。',
+  },
+  brick: {
+    nameZh: '砖块',
+    terrainZh: '丘陵',
+    nameEn: 'Brick',
+    terrainEn: 'Hills',
+    accentColor: '#c9643b',
+    topColor: 0xc26c43,
+    cliffColor: 0x7d4c36,
+    icon: '🧱',
+    description: '红土丘陵，产出烧制砖块所需的优质黏土。',
+  },
+  sheep: {
+    nameZh: '羊毛',
+    terrainZh: '牧场',
+    nameEn: 'Wool',
+    terrainEn: 'Pasture',
+    accentColor: '#7cb342',
+    topColor: 0x8bc34a,
+    cliffColor: 0x7a6548,
+    icon: '🐑',
+    description: '青翠的草原牧场，成群绵羊提供柔软羊毛。',
+  },
+  wheat: {
+    nameZh: '小麦',
+    terrainZh: '农田',
+    nameEn: 'Grain',
+    terrainEn: 'Fields',
+    accentColor: '#e0a92b',
+    topColor: 0xdcb243,
+    cliffColor: 0x866b47,
+    icon: '🌾',
+    description: '金黄色的丰收麦田，维系村庄与城市发展的粮食来源。',
+  },
+  ore: {
+    nameZh: '矿石',
+    terrainZh: '山脉',
+    nameEn: 'Ore',
+    terrainEn: 'Mountains',
+    accentColor: '#788496',
+    topColor: 0x7a838f,
+    cliffColor: 0x565c66,
+    icon: '⛰️',
+    description: '险峻的雪顶矿山，蕴藏升级城市与招募骑士的珍贵矿石。',
+  },
+  desert: {
+    nameZh: '无产出',
+    terrainZh: '沙漠',
+    nameEn: 'None',
+    terrainEn: 'Desert',
+    accentColor: '#d9bc7a',
+    topColor: 0xdfc181,
+    cliffColor: 0x997d52,
+    icon: '🏜️',
+    description: '炽热的荒漠，没有资源产出，也是强盗初始盘踞之地。',
+  },
+};
+
+export function getTokenPips(num: number | null): number {
+  if (num === null) return 0;
+  return 6 - Math.abs(7 - num);
+}
