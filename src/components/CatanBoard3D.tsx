@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getStandardHarbors } from '../catan/boardGenerator';
 import {
+  createCoastalBeachesGroup,
   createHarborGroup,
   createHexTileGroup,
   createLowPolyOcean,
@@ -315,6 +316,10 @@ export function CatanBoard3D({
     const ocean = createLowPolyOcean();
     scene.add(ocean.mesh);
 
+    // Golden coastal beaches around the 19-hex island perimeter
+    const beachesGroup = createCoastalBeachesGroup(tiles);
+    scene.add(beachesGroup);
+
     // Decorative coastal harbors
     const harborGroup = new THREE.Group();
     const harbors = getStandardHarbors().map((h) => createHarborGroup(h));
@@ -517,6 +522,7 @@ export function CatanBoard3D({
       disposeObject3D(boardGroup);
       disposeObject3D(piecesGroup);
       disposeObject3D(markersGroup);
+      disposeObject3D(beachesGroup);
       disposeObject3D(harborGroup);
       disposeObject3D(ocean.mesh);
       renderer.dispose();

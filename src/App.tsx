@@ -19,15 +19,10 @@ import {
   RESOURCE_META,
 } from './catan/types';
 import { CatanBoard3D } from './components/CatanBoard3D';
-
-const MODE_HINTS: Record<BuildMode, string> = {
-  inspect: '左键拖动旋转 · 滚轮缩放 · 右键平移 · 点击地块查看详情',
-  settlement: '点击高亮交点建造定居点（遵循卡坦距离规则：不可紧邻已有村庄/城市）',
-  city: '点击已建造的己方定居点（带光环）将其升级为城市（+2 胜利点）',
-  road: '点击高亮边修建道路（需与己方建筑或道路相连，且不能穿过对手村庄）',
-};
+import { LANGUAGE_OPTIONS, LanguageCode, TRANSLATIONS } from './i18n/translations';
 
 export function App() {
+  const [lang, setLang] = useState<LanguageCode>('zh');
   const [tiles, setTiles] = useState<HexTileData[]>(() => generateCatanBoard());
   const [selectedTile, setSelectedTile] = useState<HexTileData | null>(null);
   const [showTokens, setShowTokens] = useState(true);
@@ -40,6 +35,8 @@ export function App() {
   const [buildings, setBuildings] = useState<Record<string, PlacedBuilding>>({});
   const [roads, setRoads] = useState<Record<string, PlacedRoad>>({});
   const [history, setHistory] = useState<BuildAction[]>([]);
+
+  const t = TRANSLATIONS[lang];
 
   // 54-vertex & 72-edge topology graph
   const graph = useMemo(() => buildBoardGraph(tiles), [tiles]);
@@ -185,12 +182,13 @@ export function App() {
   }, [buildings, roads]);
 
   const selectedMeta = selectedTile ? RESOURCE_META[selectedTile.resource] : null;
+  const selectedText = selectedTile ? t.terrains[selectedTile.resource] : null;
   const selectedPips = selectedTile ? getTokenPips(selectedTile.numberToken) : 0;
   const isHotToken = selectedTile?.numberToken === 6 || selectedTile?.numberToken === 8;
   const currentPlayerMeta = PLAYER_MAP[activePlayer];
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <CatanBoard3D
         tiles={tiles}
         graph={graph}
@@ -212,15 +210,15 @@ export function App() {
       {/* Top-left title badge */}
       <header className="hud-panel hud-header">
         <div className="title-row">
-          <span className="title-badge">3D PROTOTYPE</span>
-          <h1>卡坦岛 · CATAN</h1>
+          <span className="title-badge">3D</span>
+          <h1>{t.title}</h1>
         </div>
-        <p className="subtitle">19 地块 · 54 交点 · 72 边 · 城镇与道路建造</p>
+        <p className="subtitle">{t.subtitle}</p>
       </header>
 
       {/* Left-side player switcher & scoreboard */}
       <aside className="hud-panel player-panel">
-        <div className="panel-title">当前建造玩家</div>
+        <div className="panel-title">{t.activePlayer}</div>
         <div className="player-list">
           {PLAYERS.map((p) => {
             const st = playerStats[p.id];
@@ -232,8 +230,8 @@ export function App() {
                 onClick={() => setActivePlayer(p.id)}
               >
                 <span className="player-swatch" style={{ backgroundColor: p.colorHex }} />
-                <span className="player-name">{p.nameZh}</span>
-                <span className="player-counts" title="村庄 / 城市 / 道路">
+                <span className="player-name">{t.players[p.id]}</span>
+                <span className="player-counts">
                   🏠{st.settlements} 🏰{st.cities} 🛣️{st.roads}
                 </span>
                 <span className="player-vp">{st.vp} VP</span>
@@ -243,70 +241,80 @@ export function App() {
         </div>
       </aside>
 
-      {/* Top-right action toolbar */}
+      {/* Top-right action toolbar + 20-language selector */}
       <div className="hud-panel hud-toolbar">
         <button className="btn btn-primary" onClick={handleShuffleBoard}>
-          🎲 随机新地图
+          🎲 {t.shuffleMap}
         </button>
         <button className="btn" onClick={handleResetCamera}>
-          🎯 重置视角
+          🎯 {t.resetCamera}
         </button>
         <button
           className={`btn ${showTokens ? 'btn-active' : ''}`}
           onClick={() => setShowTokens((v) => !v)}
         >
-          {showTokens ? '🔢 隐藏数字' : '🔢 显示数字'}
+          🔢 {showTokens ? t.hideNumbers : t.showNumbers}
         </button>
         <button
           className={`btn ${autoRotate ? 'btn-active' : ''}`}
           onClick={() => setAutoRotate((v) => !v)}
         >
-          {autoRotate ? '⏸ 停止旋转' : '🔄 自动旋转'}
+          {autoRotate ? `⏸ ${t.stopRotate}` : `🔄 ${t.autoRotate}`}
         </button>
+
+        <label className="lang-select-wrap" aria-label="Language">
+          <span className="lang-globe">🌐</span>
+          <select
+            className="lang-select"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as LanguageCode)}
+          >
+            {LANGUAGE_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.flag} {opt.nativeName}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {/* Selected tile inspector (in inspect mode) */}
-      {buildMode === 'inspect' && selectedTile && selectedMeta && (
+      {buildMode === 'inspect' && selectedTile && selectedMeta && selectedText && (
         <aside className="hud-panel tile-inspector">
           <div className="inspector-header">
             <span className="inspector-icon">{selectedMeta.icon}</span>
             <div>
-              <h2>
-                {selectedMeta.terrainZh}
-                <span className="en-label">{selectedMeta.terrainEn}</span>
-              </h2>
+              <h2>{selectedText.terrain}</h2>
               <span className="coord-label">
-                坐标 ({selectedTile.q}, {selectedTile.r})
+                {t.coords} ({selectedTile.q}, {selectedTile.r})
               </span>
             </div>
             <button
               className="close-btn"
               onClick={() => setSelectedTile(null)}
-              aria-label="关闭"
+              aria-label="Close"
             >
               ✕
             </button>
           </div>
 
-          <p className="inspector-desc">{selectedMeta.description}</p>
-
           <div className="inspector-stats">
             <div className="stat-box">
-              <span className="stat-label">产出资源</span>
+              <span className="stat-label">{t.resourceYield}</span>
               <span className="stat-value" style={{ color: selectedMeta.accentColor }}>
-                {selectedMeta.nameZh}
+                {selectedText.resource}
               </span>
             </div>
             <div className="stat-box">
-              <span className="stat-label">骰子点数</span>
+              <span className="stat-label">{t.diceNumber}</span>
               <span className={`stat-value ${isHotToken ? 'token-hot' : ''}`}>
                 {selectedTile.numberToken ?? '—'}
               </span>
             </div>
             <div className="stat-box">
-              <span className="stat-label">产出概率</span>
+              <span className="stat-label">{t.probability}</span>
               <span className={`stat-value pips ${isHotToken ? 'token-hot' : ''}`}>
-                {selectedPips > 0 ? '●'.repeat(selectedPips) : '强盗'}
+                {selectedPips > 0 ? '●'.repeat(selectedPips) : t.robber}
               </span>
             </div>
           </div>
@@ -320,27 +328,27 @@ export function App() {
             className={`btn dock-btn ${buildMode === 'inspect' ? 'btn-active' : ''}`}
             onClick={() => handleModeChange('inspect')}
           >
-            👁️ 查看地块
+            👁️ {t.modeInspect}
           </button>
           <button
             className={`btn dock-btn ${buildMode === 'settlement' ? 'btn-active' : ''}`}
             onClick={() => handleModeChange('settlement')}
           >
-            🏠 建村庄
+            🏠 {t.modeSettlement}
             <span className="count-pill">{validSettlementVertices.size}</span>
           </button>
           <button
             className={`btn dock-btn ${buildMode === 'city' ? 'btn-active' : ''}`}
             onClick={() => handleModeChange('city')}
           >
-            🏰 升级城市
+            🏰 {t.modeCity}
             <span className="count-pill">{validCityVertices.size}</span>
           </button>
           <button
             className={`btn dock-btn ${buildMode === 'road' ? 'btn-active' : ''}`}
             onClick={() => handleModeChange('road')}
           >
-            🛣️ 修道路
+            🛣️ {t.modeRoad}
             <span className="count-pill">{validRoadEdges.size}</span>
           </button>
 
@@ -351,14 +359,14 @@ export function App() {
             onClick={handleUndo}
             disabled={history.length === 0}
           >
-            ↩️ 撤销
+            ↩️ {t.undo}
           </button>
           <button
             className="btn dock-btn"
             onClick={handleClearPieces}
             disabled={history.length === 0}
           >
-            🗑️ 清空
+            🗑️ {t.clear}
           </button>
         </div>
         <div className="dock-hint">
@@ -367,7 +375,7 @@ export function App() {
             style={{ backgroundColor: currentPlayerMeta.colorHex }}
           />
           <span>
-            <strong>{currentPlayerMeta.nameZh}</strong> · {MODE_HINTS[buildMode]}
+            <strong>{t.players[activePlayer]}</strong> · {t.hints[buildMode]}
           </span>
         </div>
       </div>

@@ -76,7 +76,7 @@ export const RESOURCE_META: Record<ResourceType, ResourceMeta> = {
     nameEn: 'Grain',
     terrainEn: 'Fields',
     accentColor: '#e0a92b',
-    topColor: 0xdcb243,
+    topColor: 0xe9c44c,
     cliffColor: 0x866b47,
     icon: '🌾',
     description: '金黄色的丰收麦田，维系村庄与城市发展的粮食来源。',

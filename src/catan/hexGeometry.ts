@@ -256,23 +256,7 @@ function addSheep(parent: THREE.Group, x: number, z: number, angle: number) {
 }
 
 function decoratePasture(group: THREE.Group, rng: () => number) {
-  // Soft rolling grass hills
-  const hills: Array<[number, number, number]> = [
-    [-0.62, -0.5, 0.48],
-    [0.64, 0.42, 0.52],
-  ];
-  for (const [x, z, r] of hills) {
-    const hill = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(r, 1),
-      flatMat(0x7cb342, 0.9)
-    );
-    hill.scale.set(1, 0.32, 1);
-    hill.position.set(x, TILE_TOP_Y + 0.02, z);
-    hill.receiveShadow = true;
-    group.add(hill);
-  }
-
-  // Cute low-poly sheep
+  // Cute low-poly sheep grazing on clean open meadow
   addSheep(group, -0.62, 0.44, rng() * Math.PI * 2);
   addSheep(group, 0.68, -0.45, rng() * Math.PI * 2);
   addSheep(group, -0.15, -0.82, rng() * Math.PI * 2);
@@ -291,106 +275,70 @@ function decoratePasture(group: THREE.Group, rng: () => number) {
   group.add(rail);
 }
 
-function addWheatCluster(parent: THREE.Group, x: number, z: number, rng: () => number) {
-  const cluster = new THREE.Group();
-  const stalkColors = [0xefc042, 0xe2ad2f, 0xf5cd5b];
-
-  // Low soil bed under the wheat patch
-  const soil = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.28, 0.3, 0.03, 6),
-    flatMat(0xa87e3a, 0.95)
-  );
-  soil.position.y = 0.015;
-  soil.receiveShadow = true;
-  cluster.add(soil);
-
-  // Upright golden wheat sheaves / stalks
-  for (let i = 0; i < 7; i++) {
-    const angle = (i / 7) * Math.PI * 2 + rng() * 0.5;
-    const dist = i === 0 ? 0 : 0.09 + rng() * 0.12;
-    const h = 0.26 + rng() * 0.12;
-    const stalk = new THREE.Mesh(
-      new THREE.ConeGeometry(0.055, h, 5),
-      flatMat(stalkColors[i % stalkColors.length], 0.85)
-    );
-    stalk.position.set(Math.cos(angle) * dist, h / 2 + 0.02, Math.sin(angle) * dist);
-    stalk.rotation.z = (rng() - 0.5) * 0.25;
-    stalk.rotation.x = (rng() - 0.5) * 0.25;
-    stalk.castShadow = true;
-    cluster.add(stalk);
-  }
-
-  cluster.position.set(x, TILE_TOP_Y, z);
-  parent.add(cluster);
-}
-
-function addMiniWindmill(parent: THREE.Group, x: number, z: number, rotY: number) {
-  const mill = new THREE.Group();
-
-  const tower = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.18, 0.44, 6),
-    flatMat(0xefe6d5, 0.85)
-  );
-  tower.position.y = 0.22;
-  tower.castShadow = true;
-  tower.receiveShadow = true;
-  mill.add(tower);
-
-  const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(0.15, 0.18, 6),
-    flatMat(0xb54834, 0.8)
-  );
-  roof.position.y = 0.52;
-  roof.castShadow = true;
-  mill.add(roof);
-
-  // Wooden windmill sails
-  const sailGroup = new THREE.Group();
-  const bladeMat = flatMat(0xd9c298, 0.8);
-  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.48, 0.015), bladeMat);
-  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 0.015), bladeMat);
-  sailGroup.add(b1, b2);
-  sailGroup.position.set(0, 0.36, 0.14);
-  sailGroup.rotation.z = 0.35;
-  mill.add(sailGroup);
-
-  mill.position.set(x, TILE_TOP_Y, z);
-  mill.rotation.y = rotY;
-  parent.add(mill);
-}
-
 function decorateFields(group: THREE.Group, rng: () => number) {
-  // Golden wheat clusters arranged naturally around the center token
-  const wheatSpots: Array<[number, number]> = [
-    [-0.68, -0.4],
-    [-0.22, -0.82],
-    [0.54, -0.62],
-    [0.74, 0.15],
-    [0.44, 0.72],
-    [-0.58, 0.56],
-    [-0.86, 0.12],
+  // Golden-yellow low crop rows with intentional harvested gaps for round hay bales
+  const fieldGroup = new THREE.Group();
+  const rowColors = [0xf2c94c, 0xe8bc38, 0xf7d560];
+  const baleMat = flatMat(0xd49b27, 0.9);
+  const baleEndMat = flatMat(0xe7b944, 0.92);
+
+  // Parallel low rectangular yellow crop rows across the hex (leaving center clear for number token)
+  const rows: Array<[number, number, number]> = [
+    // [xCenter, zPos, length]
+    [-0.1, -0.92, 0.92],
+    [-0.52, -0.7, 0.62],
+    [0.52, -0.7, 0.56],
+    [-0.78, -0.48, 0.46],
+    [0.72, -0.48, 0.52],
+    [-0.84, -0.24, 0.44],
+    [0.82, -0.24, 0.46],
+    [-0.82, 0.24, 0.48],
+    [0.8, 0.24, 0.46],
+    [-0.7, 0.48, 0.56],
+    [0.68, 0.48, 0.52],
+    [-0.46, 0.72, 0.64],
+    [0.5, 0.72, 0.52],
+    [0.04, 0.94, 0.84],
   ];
-  for (const [wx, wz] of wheatSpots) {
-    addWheatCluster(group, wx + (rng() - 0.5) * 0.08, wz + (rng() - 0.5) * 0.08, rng);
+
+  for (let i = 0; i < rows.length; i++) {
+    const [rx, rz, len] = rows[i];
+    // Leave occasional open pockets so the harvested field looks organic
+    if (i === 2 || i === 10) continue;
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(len, 0.055, 0.12),
+      flatMat(rowColors[i % rowColors.length], 0.88)
+    );
+    strip.position.set(rx, TILE_TOP_Y + 0.028, rz);
+    strip.castShadow = true;
+    strip.receiveShadow = true;
+    fieldGroup.add(strip);
   }
 
-  // Iconic miniature farm windmill on one edge
-  addMiniWindmill(group, 0.72, -0.36, -0.65);
-
-  // Two tidy round hay bales
-  const baleMat = flatMat(0xd69f2d, 0.9);
-  const baleSpots: Array<[number, number]> = [
-    [-0.08, 0.82],
-    [0.14, 0.78],
+  // Round golden hay bales placed inside the open harvested gaps
+  const baleSpots: Array<[number, number, number]> = [
+    [0.54, -0.68, 0.3],
+    [0.72, -0.62, -0.5],
+    [0.64, 0.48, 0.8],
+    [-0.86, 0.0, 0.2],
+    [0.86, 0.02, -0.4],
   ];
-  for (const [bx, bz] of baleSpots) {
-    const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.15, 8), baleMat);
+
+  for (const [bx, bz, rot] of baleSpots) {
+    const bale = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.085, 0.14, 10),
+      [baleMat, baleEndMat, baleEndMat]
+    );
     bale.rotation.z = Math.PI / 2;
-    bale.rotation.y = rng() * Math.PI;
+    bale.rotation.y = rot;
     bale.position.set(bx, TILE_TOP_Y + 0.085, bz);
     bale.castShadow = true;
-    group.add(bale);
+    bale.receiveShadow = true;
+    fieldGroup.add(bale);
   }
+
+  fieldGroup.rotation.y = (rng() - 0.5) * 0.5;
+  group.add(fieldGroup);
 }
 
 function addMountainPeak(
@@ -430,17 +378,123 @@ function addMountainPeak(
   parent.add(peakGroup);
 }
 
-function decorateMountains(group: THREE.Group, rng: () => number) {
-  addMountainPeak(group, -0.58, -0.42, 0.58, 1.05, rng);
-  addMountainPeak(group, 0.56, -0.38, 0.52, 0.92, rng);
-  addMountainPeak(group, 0.45, 0.55, 0.48, 0.78, rng);
-  addMountainPeak(group, -0.62, 0.48, 0.44, 0.68, rng);
+function addQuarryCrane(parent: THREE.Group, x: number, z: number, rotY: number) {
+  const crane = new THREE.Group();
+  const yellowMat = flatMat(0xe5a928, 0.55, 0.25);
+  const steelMat = flatMat(0x4b525c, 0.5, 0.45);
+  const rockMat = flatMat(0x7c8591, 0.88);
 
-  // Shimmering ore crystal cluster
+  // Concrete base pad
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.22), steelMat);
+  pad.position.y = 0.03;
+  crane.add(pad);
+
+  // Vertical mast
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.68, 0.07), yellowMat);
+  mast.position.y = 0.37;
+  mast.castShadow = true;
+  crane.add(mast);
+
+  // Operator cab
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), yellowMat);
+  cab.position.set(0.04, 0.54, 0);
+  cab.castShadow = true;
+  crane.add(cab);
+
+  // Horizontal jib boom + counterweight
+  const jib = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.055, 0.055), yellowMat);
+  jib.position.set(0.14, 0.68, 0);
+  jib.castShadow = true;
+  crane.add(jib);
+
+  const counterWeight = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.1), steelMat);
+  counterWeight.position.set(-0.18, 0.66, 0);
+  crane.add(counterWeight);
+
+  // Hanging cable + lifted quarry boulder
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 4), steelMat);
+  cable.position.set(0.36, 0.51, 0);
+  crane.add(cable);
+
+  const liftedRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.085, 0), rockMat);
+  liftedRock.position.set(0.36, 0.33, 0);
+  liftedRock.castShadow = true;
+  crane.add(liftedRock);
+
+  crane.position.set(x, TILE_TOP_Y, z);
+  crane.rotation.y = rotY;
+  parent.add(crane);
+}
+
+function addOreHaulTruck(parent: THREE.Group, x: number, z: number, rotY: number) {
+  const truck = new THREE.Group();
+  const bodyMat = flatMat(0xd99626, 0.55, 0.2);
+  const bedMat = flatMat(0x525a66, 0.65, 0.35);
+  const wheelMat = flatMat(0x23262b, 0.9);
+  const stoneMat = flatMat(0x8a939e, 0.85, 0.12);
+
+  // Chassis + dump bed
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.11, 0.28), bedMat);
+  bed.position.set(0, 0.12, -0.05);
+  bed.castShadow = true;
+  truck.add(bed);
+
+  // Front cab
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.14), bodyMat);
+  cab.position.set(0, 0.13, 0.14);
+  cab.castShadow = true;
+  truck.add(cab);
+
+  // 4 chunky quarry wheels
+  const wheelOffsets: Array<[number, number]> = [
+    [-0.1, 0.12],
+    [0.1, 0.12],
+    [-0.1, -0.1],
+    [0.1, -0.1],
+  ];
+  for (const [wx, wz] of wheelOffsets) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.045, 8), wheelMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(wx, 0.055, wz);
+    truck.add(wheel);
+  }
+
+  // Pile of stones/ore rocks inside the truck bed
+  const rockPositions: Array<[number, number, number, number]> = [
+    [-0.04, 0.19, -0.02, 0.055],
+    [0.045, 0.19, -0.06, 0.05],
+    [0, 0.22, -0.09, 0.052],
+    [-0.03, 0.185, -0.12, 0.045],
+  ];
+  for (const [rx, ry, rz, rr] of rockPositions) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rr, 0), stoneMat);
+    rock.position.set(rx, ry, rz);
+    rock.castShadow = true;
+    truck.add(rock);
+  }
+
+  truck.position.set(x, TILE_TOP_Y, z);
+  truck.rotation.y = rotY;
+  parent.add(truck);
+}
+
+function decorateMountains(group: THREE.Group, rng: () => number) {
+  // Large mountains framing a central/open-pit stone quarry
+  addMountainPeak(group, -0.66, -0.44, 0.58, 1.12, rng);
+  addMountainPeak(group, 0.62, -0.46, 0.56, 1.02, rng);
+  addMountainPeak(group, -0.58, 0.56, 0.5, 0.82, rng);
+
+  // Quarry crane standing in the valley between mountains
+  addQuarryCrane(group, 0.58, 0.36, -2.25);
+
+  // Ore haul truck loaded with quarried stones
+  addOreHaulTruck(group, 0.02, 0.78, 0.55);
+
+  // Shimmering ore crystal cluster near the mountain base
   const oreMat = flatMat(0x4b5c74, 0.35, 0.55);
   for (let i = 0; i < 3; i++) {
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), oreMat);
-    crystal.position.set(-0.08 + i * 0.12, TILE_TOP_Y + 0.09, -0.82);
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), oreMat);
+    crystal.position.set(-0.08 + i * 0.11, TILE_TOP_Y + 0.08, -0.82);
     crystal.rotation.set(rng(), rng(), rng());
     crystal.castShadow = true;
     group.add(crystal);
@@ -730,4 +784,125 @@ export function createLowPolyOcean(): {
   mesh.receiveShadow = true;
 
   return { mesh, baseY };
+}
+
+const COAST_DIRECTIONS: ReadonlyArray<[number, number]> = [
+  [1, 0],
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+  [0, -1],
+  [1, -1],
+];
+
+/**
+ * Builds a ring of golden low-poly sandy beaches, shallow turquoise surf,
+ * beach rocks, and occasional palm trees along the exact outer coastline of the 19-hex island.
+ */
+export function createCoastalBeachesGroup(tiles: HexTileData[]): THREE.Group {
+  const beachRoot = new THREE.Group();
+  const tileSet = new Set(tiles.map((t) => `${t.q},${t.r}`));
+  const apothem = (HEX_RADIUS * Math.sqrt(3)) / 2;
+
+  const sandMat = flatMat(0xedd191, 0.94);
+  const wetSandMat = flatMat(0xdcb974, 0.88);
+  const surfMat = new THREE.MeshStandardMaterial({
+    color: 0x57c5cf,
+    roughness: 0.35,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.72,
+    flatShading: true,
+  });
+  const rockMat = flatMat(0x9a9286, 0.9);
+  const trunkMat = flatMat(0x825b37, 0.9);
+  const palmLeafMat = flatMat(0x3f8c47, 0.85);
+
+  let coastIndex = 0;
+
+  for (const tile of tiles) {
+    const { x: cx, z: cz } = axialToWorld(tile.q, tile.r);
+
+    for (const [dq, dr] of COAST_DIRECTIONS) {
+      if (tileSet.has(`${tile.q + dq},${tile.r + dr}`)) continue;
+
+      const { x: dx, z: dz } = axialToWorld(dq, dr);
+      const len = Math.hypot(dx, dz);
+      const nx = dx / len;
+      const nz = dz / len;
+      const yaw = Math.atan2(nx, nz);
+
+      const segment = new THREE.Group();
+      segment.position.set(cx + nx * apothem, 0, cz + nz * apothem);
+      segment.rotation.y = yaw;
+
+      // Upper golden sandy beach apron sloping gently toward the ocean
+      const upperSand = new THREE.Mesh(
+        new THREE.BoxGeometry(HEX_RADIUS * 1.16, 0.14, 0.62),
+        sandMat
+      );
+      upperSand.position.set(0, -0.04, 0.24);
+      upperSand.rotation.x = 0.24;
+      upperSand.receiveShadow = true;
+      segment.add(upperSand);
+
+      // Lower wet shoreline sand dipping into water
+      const lowerSand = new THREE.Mesh(
+        new THREE.BoxGeometry(HEX_RADIUS * 1.32, 0.08, 0.56),
+        wetSandMat
+      );
+      lowerSand.position.set(0, -0.13, 0.62);
+      lowerSand.rotation.x = 0.14;
+      lowerSand.receiveShadow = true;
+      segment.add(lowerSand);
+
+      // Shallow turquoise coastal water shelf
+      const surf = new THREE.Mesh(
+        new THREE.BoxGeometry(HEX_RADIUS * 1.48, 0.04, 0.52),
+        surfMat
+      );
+      surf.position.set(0, -0.155, 0.94);
+      segment.add(surf);
+
+      // Decorative beach rocks on every 3rd coastal segment
+      if (coastIndex % 3 === 0) {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), rockMat);
+        rock.scale.set(1.3, 0.65, 1.0);
+        rock.position.set(0.38, -0.02, 0.3);
+        rock.castShadow = true;
+        segment.add(rock);
+      }
+
+      // Occasional miniature coastal palm tree on sunny coves
+      if (coastIndex % 5 === 1) {
+        const palm = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.026, 0.042, 0.42, 5),
+          trunkMat
+        );
+        trunk.position.y = 0.21;
+        trunk.rotation.z = 0.18;
+        trunk.castShadow = true;
+        palm.add(trunk);
+
+        for (let f = 0; f < 5; f++) {
+          const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28, 4), palmLeafMat);
+          const a = (f / 5) * Math.PI * 2;
+          leaf.position.set(-0.04 + Math.cos(a) * 0.11, 0.41, Math.sin(a) * 0.11);
+          leaf.rotation.z = -Math.PI / 2.6;
+          leaf.rotation.y = a;
+          leaf.castShadow = true;
+          palm.add(leaf);
+        }
+
+        palm.position.set(-0.36, -0.02, 0.25);
+        segment.add(palm);
+      }
+
+      beachRoot.add(segment);
+      coastIndex++;
+    }
+  }
+
+  return beachRoot;
 }
