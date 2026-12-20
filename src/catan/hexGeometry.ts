@@ -754,36 +754,44 @@ export function createHarborGroup(harbor: HarborData): THREE.Group {
 }
 
 /**
- * Creates a low-poly animated ocean plane with gentle faceted ripples.
+ * Creates a compact, smooth stylized ocean disc with a radial lagoon-to-deep-sea
+ * gradient texture (minimal triangles, zero per-frame CPU vertex animation).
  */
-export function createLowPolyOcean(): {
-  mesh: THREE.Mesh;
-  baseY: Float32Array;
-} {
-  const geo = new THREE.PlaneGeometry(76, 76, 44, 44);
+export function createLowPolyOcean(): THREE.Mesh {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    const cx = size / 2;
+    const grad = ctx.createRadialGradient(cx, cx, size * 0.18, cx, cx, size * 0.5);
+    grad.addColorStop(0, '#2c8fb5');
+    grad.addColorStop(0.55, '#1d6b94');
+    grad.addColorStop(0.82, '#134263');
+    grad.addColorStop(1, '#0f2538');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const geo = new THREE.CircleGeometry(14.5, 36);
   geo.rotateX(-Math.PI / 2);
 
-  const pos = geo.attributes.position;
-  const baseY = new Float32Array(pos.count);
-  for (let i = 0; i < pos.count; i++) {
-    const jitter = (Math.sin(pos.getX(i) * 0.7) * Math.cos(pos.getZ(i) * 0.7)) * 0.1;
-    baseY[i] = jitter;
-    pos.setY(i, jitter);
-  }
-  geo.computeVertexNormals();
-
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x1e6f9f,
-    roughness: 0.35,
-    metalness: 0.12,
-    flatShading: true,
+    map: texture,
+    roughness: 0.45,
+    metalness: 0.08,
   });
 
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.y = -0.16;
+  mesh.position.y = -0.17;
   mesh.receiveShadow = true;
 
-  return { mesh, baseY };
+  return mesh;
 }
 
 const COAST_DIRECTIONS: ReadonlyArray<[number, number]> = [

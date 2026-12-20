@@ -97,15 +97,18 @@ export function CatanBoard3D({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const boardGroupRef = useRef<THREE.Group | null>(null);
   const piecesGroupRef = useRef<THREE.Group | null>(null);
   const markersGroupRef = useRef<THREE.Group | null>(null);
   const tileMapRef = useRef<Map<string, TileRuntime>>(new Map());
   const markerMapRef = useRef<Map<string, THREE.Group>>(new Map());
+  const requestRenderRef = useRef<() => void>(() => {});
 
   const selectedIdRef = useRef<string | null>(selectedTileId);
   const showTokensRef = useRef<boolean>(showTokens);
   const buildModeRef = useRef<BuildMode>(buildMode);
+  const autoRotateRef = useRef<boolean>(autoRotate);
   const onSelectTileRef = useRef(onSelectTile);
   const onBuildAtVertexRef = useRef(onBuildAtVertex);
   const onBuildAtEdgeRef = useRef(onBuildAtEdge);
@@ -113,9 +116,15 @@ export function CatanBoard3D({
   selectedIdRef.current = selectedTileId;
   showTokensRef.current = showTokens;
   buildModeRef.current = buildMode;
+  autoRotateRef.current = autoRotate;
   onSelectTileRef.current = onSelectTile;
   onBuildAtVertexRef.current = onBuildAtVertex;
   onBuildAtEdgeRef.current = onBuildAtEdge;
+
+  // Trigger render when selection changes
+  useEffect(() => {
+    requestRenderRef.current();
+  }, [selectedTileId]);
 
   // Toggle token visibility
   useEffect(() => {
@@ -124,12 +133,17 @@ export function CatanBoard3D({
         runtime.tokenMesh.visible = showTokens;
       }
     }
+    if (rendererRef.current) {
+      rendererRef.current.shadowMap.needsUpdate = true;
+    }
+    requestRenderRef.current();
   }, [showTokens]);
 
   // Toggle OrbitControls autoRotate
   useEffect(() => {
     if (controlsRef.current) {
       controlsRef.current.autoRotate = autoRotate;
+      requestRenderRef.current();
     }
   }, [autoRotate]);
 
@@ -142,6 +156,7 @@ export function CatanBoard3D({
     camera.position.copy(DEFAULT_CAMERA_POS);
     controls.target.copy(DEFAULT_TARGET);
     controls.update();
+    requestRenderRef.current();
   }, [resetCameraTrigger]);
 
   // Rebuild 19-hex board whenever tiles array changes
@@ -165,6 +180,11 @@ export function CatanBoard3D({
         highlightMesh,
       });
     }
+
+    if (rendererRef.current) {
+      rendererRef.current.shadowMap.needsUpdate = true;
+    }
+    requestRenderRef.current();
   }, [tiles]);
 
   // Rebuild placed 3D settlements, cities, and roads whenever state changes
@@ -193,10 +213,14 @@ export function CatanBoard3D({
           ? createCityMesh(colorNum)
           : createSettlementMesh(colorNum);
       mesh.position.set(vertex.x, SURFACE_Y, vertex.z);
-      // Slight deterministic orientation toward board center
       mesh.rotation.y = Math.atan2(-vertex.x, -vertex.z);
       piecesGroup.add(mesh);
     }
+
+    if (rendererRef.current) {
+      rendererRef.current.shadowMap.needsUpdate = true;
+    }
+    requestRenderRef.current();
   }, [graph, buildings, roads]);
 
   // Rebuild interactive placement markers whenever build mode, active player, or valid spots change
@@ -207,80 +231,86 @@ export function CatanBoard3D({
     clearGroup(markersGroup);
     markerMapRef.current.clear();
 
-    if (buildMode === 'inspect') return;
+    if (buildMode !== 'inspect') {
+      const colorNum = PLAYER_MAP[activePlayer].colorNum;
 
-    const colorNum = PLAYER_MAP[activePlayer].colorNum;
-
-    if (buildMode === 'settlement' || buildMode === 'city') {
-      const isUpgrade = buildMode === 'city';
-      for (const vId of validVertices) {
-        const vertex = graph.vertices.get(vId);
-        if (!vertex) continue;
-        const marker = createVertexMarkerMesh(colorNum, isUpgrade);
-        marker.position.set(vertex.x, SURFACE_Y + 0.01, vertex.z);
-        marker.traverse((obj) => {
-          obj.userData.markerKind = 'vertex';
-          obj.userData.markerId = vId;
-        });
-        markersGroup.add(marker);
-        markerMapRef.current.set(vId, marker);
-      }
-    } else if (buildMode === 'road') {
-      for (const eId of validEdges) {
-        const edge = graph.edges.get(eId);
-        if (!edge) continue;
-        const marker = createEdgeMarkerMesh(colorNum, edge.length);
-        marker.position.set(edge.midX, SURFACE_Y + 0.01, edge.midZ);
-        marker.rotation.y = edge.angle;
-        marker.traverse((obj) => {
-          obj.userData.markerKind = 'edge';
-          obj.userData.markerId = eId;
-        });
-        markersGroup.add(marker);
-        markerMapRef.current.set(eId, marker);
+      if (buildMode === 'settlement' || buildMode === 'city') {
+        const isUpgrade = buildMode === 'city';
+        for (const vId of validVertices) {
+          const vertex = graph.vertices.get(vId);
+          if (!vertex) continue;
+          const marker = createVertexMarkerMesh(colorNum, isUpgrade);
+          marker.position.set(vertex.x, SURFACE_Y + 0.01, vertex.z);
+          marker.traverse((obj) => {
+            obj.userData.markerKind = 'vertex';
+            obj.userData.markerId = vId;
+          });
+          markersGroup.add(marker);
+          markerMapRef.current.set(vId, marker);
+        }
+      } else if (buildMode === 'road') {
+        for (const eId of validEdges) {
+          const edge = graph.edges.get(eId);
+          if (!edge) continue;
+          const marker = createEdgeMarkerMesh(colorNum, edge.length);
+          marker.position.set(edge.midX, SURFACE_Y + 0.01, edge.midZ);
+          marker.rotation.y = edge.angle;
+          marker.traverse((obj) => {
+            obj.userData.markerKind = 'edge';
+            obj.userData.markerId = eId;
+          });
+          markersGroup.add(marker);
+          markerMapRef.current.set(eId, marker);
+        }
       }
     }
+
+    requestRenderRef.current();
   }, [graph, buildMode, activePlayer, validVertices, validEdges]);
 
-  // Initialize Three.js scene once
+  // Initialize Three.js scene once with low-power render-on-demand loop
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0f2538);
-    scene.fog = new THREE.FogExp2(0x13334c, 0.018);
 
     const camera = new THREE.PerspectiveCamera(
       42,
       container.clientWidth / container.clientHeight,
-      0.1,
-      140
+      0.2,
+      90
     );
     camera.position.copy(DEFAULT_CAMERA_POS);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
-      powerPreference: 'high-performance',
+      powerPreference: 'default',
     });
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Cap DPR at 1.5 to keep Retina GPUs cool while staying crisp
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Only re-render shadow map when geometry actually changes (huge GPU savings!)
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
+    rendererRef.current = renderer;
 
     // OrbitControls for mouse rotation, zoom, and pan
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
+    controls.dampingFactor = 0.09;
     controls.rotateSpeed = 0.78;
     controls.zoomSpeed = 0.95;
     controls.panSpeed = 0.7;
     controls.minDistance = 6.5;
-    controls.maxDistance = 28;
+    controls.maxDistance = 26;
     controls.minPolarAngle = 0.22;
     controls.maxPolarAngle = Math.PI / 2 - 0.14;
     controls.autoRotate = autoRotate;
@@ -296,25 +326,25 @@ export function CatanBoard3D({
     const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.0);
     sunLight.position.set(11, 18, 9);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 2048;
-    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 45;
-    const shadowBound = 12;
+    sunLight.shadow.camera.far = 42;
+    const shadowBound = 11.5;
     sunLight.shadow.camera.left = -shadowBound;
     sunLight.shadow.camera.right = shadowBound;
     sunLight.shadow.camera.top = shadowBound;
     sunLight.shadow.camera.bottom = -shadowBound;
-    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.bias = -0.0006;
     scene.add(sunLight);
 
     const rimLight = new THREE.DirectionalLight(0x7cc4ff, 0.55);
     rimLight.position.set(-12, 8, -10);
     scene.add(rimLight);
 
-    // Low-poly animated ocean
-    const ocean = createLowPolyOcean();
-    scene.add(ocean.mesh);
+    // Compact smooth ocean lagoon disc (no expensive per-frame vertex loop)
+    const oceanMesh = createLowPolyOcean();
+    scene.add(oceanMesh);
 
     // Golden coastal beaches around the 19-hex island perimeter
     const beachesGroup = createCoastalBeachesGroup(tiles);
@@ -354,12 +384,96 @@ export function CatanBoard3D({
       });
     }
 
-    // Raycasting for build markers and hex tiles
+    // Raycasting state
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2(-99, -99);
     let hoveredTileId: string | null = null;
     let hoveredMarkerId: string | null = null;
     let pointerDownPos = { x: 0, y: 0 };
+
+    // Render-on-demand loop: renders smoothly during interaction/transitions, sleeps at 0% CPU when idle
+    let frameId: number | null = null;
+    let dampingFrames = 0;
+
+    const scheduleFrame = () => {
+      if (frameId === null && !document.hidden) {
+        frameId = requestAnimationFrame(renderTick);
+      }
+    };
+
+    const requestRender = () => {
+      dampingFrames = Math.max(dampingFrames, 20);
+      scheduleFrame();
+    };
+    requestRenderRef.current = requestRender;
+
+    const renderTick = () => {
+      frameId = null;
+      if (document.hidden) return;
+
+      let needsMoreFrames = false;
+
+      if (autoRotateRef.current) {
+        needsMoreFrames = true;
+      }
+
+      if (dampingFrames > 0) {
+        dampingFrames--;
+        needsMoreFrames = true;
+      }
+
+      controls.update();
+
+      // Smooth tile hover/select lift (only in inspect mode)
+      const isInspect = buildModeRef.current === 'inspect';
+      for (const [id, runtime] of tileMapRef.current.entries()) {
+        const isSelected = isInspect && id === selectedIdRef.current;
+        const isHovered = isInspect && id === hoveredTileId;
+        const targetY = isSelected ? 0.2 : isHovered ? 0.1 : 0;
+        const dy = targetY - runtime.group.position.y;
+        if (Math.abs(dy) > 0.002) {
+          runtime.group.position.y += dy * 0.2;
+          needsMoreFrames = true;
+        } else {
+          runtime.group.position.y = targetY;
+        }
+
+        const mat = runtime.highlightMesh.material as THREE.MeshBasicMaterial;
+        const targetOpacity = isSelected ? 0.9 : isHovered ? 0.5 : 0;
+        const dop = targetOpacity - mat.opacity;
+        if (Math.abs(dop) > 0.005) {
+          mat.opacity += dop * 0.22;
+          needsMoreFrames = true;
+        } else {
+          mat.opacity = targetOpacity;
+        }
+      }
+
+      // Smooth hover-scale for build markers (no continuous idle pulsing)
+      for (const [id, marker] of markerMapRef.current.entries()) {
+        const targetScale = id === hoveredMarkerId ? 1.3 : 1.0;
+        const ds = targetScale - marker.scale.x;
+        if (Math.abs(ds) > 0.003) {
+          const next = marker.scale.x + ds * 0.24;
+          marker.scale.set(next, next, next);
+          needsMoreFrames = true;
+        } else {
+          marker.scale.set(targetScale, targetScale, targetScale);
+        }
+      }
+
+      renderer.render(scene, camera);
+
+      if (needsMoreFrames) {
+        scheduleFrame();
+      }
+    };
+
+    // Wake up renderer whenever user rotates, zooms, or pans
+    const handleControlsChange = () => {
+      requestRender();
+    };
+    controls.addEventListener('change', handleControlsChange);
 
     const updatePointer = (event: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -397,13 +511,21 @@ export function CatanBoard3D({
       updatePointer(event);
       if (buildModeRef.current !== 'inspect') {
         const marker = pickMarker();
-        hoveredMarkerId = marker ? marker.id : null;
+        const nextMarkerId = marker ? marker.id : null;
+        if (nextMarkerId !== hoveredMarkerId) {
+          hoveredMarkerId = nextMarkerId;
+          renderer.domElement.style.cursor = hoveredMarkerId ? 'pointer' : 'grab';
+          scheduleFrame();
+        }
         hoveredTileId = null;
-        renderer.domElement.style.cursor = hoveredMarkerId ? 'pointer' : 'grab';
       } else {
         hoveredMarkerId = null;
-        hoveredTileId = pickTileId();
-        renderer.domElement.style.cursor = hoveredTileId ? 'pointer' : 'grab';
+        const nextTileId = pickTileId();
+        if (nextTileId !== hoveredTileId) {
+          hoveredTileId = nextTileId;
+          renderer.domElement.style.cursor = hoveredTileId ? 'pointer' : 'grab';
+          scheduleFrame();
+        }
       }
     };
 
@@ -440,14 +562,24 @@ export function CatanBoard3D({
     };
 
     const handlePointerLeave = () => {
-      hoveredTileId = null;
-      hoveredMarkerId = null;
+      if (hoveredTileId !== null || hoveredMarkerId !== null) {
+        hoveredTileId = null;
+        hoveredMarkerId = null;
+        scheduleFrame();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        requestRender();
+      }
     };
 
     renderer.domElement.addEventListener('pointermove', handlePointerMove);
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
     renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     const handleResize = () => {
       if (!container) return;
@@ -456,64 +588,18 @@ export function CatanBoard3D({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      requestRender();
     };
     window.addEventListener('resize', handleResize);
 
-    // Animation loop
-    const clock = new THREE.Clock();
-    let frameId = 0;
-
-    const animate = () => {
-      frameId = requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
-
-      // Gentle ocean wave animation
-      const posAttr = ocean.mesh.geometry.attributes.position;
-      for (let i = 0; i < posAttr.count; i++) {
-        const x = posAttr.getX(i);
-        const z = posAttr.getZ(i);
-        const wave =
-          Math.sin(x * 0.35 + t * 1.1) * 0.06 + Math.cos(z * 0.32 + t * 0.85) * 0.06;
-        posAttr.setY(i, ocean.baseY[i] + wave);
-      }
-      posAttr.needsUpdate = true;
-
-      // Subtle harbor bobbing
-      harbors.forEach((h, idx) => {
-        h.position.y = Math.sin(t * 1.4 + idx * 0.9) * 0.025;
-      });
-
-      // Smooth tile hover/select lift (only in inspect mode so buildings stay grounded)
-      const isInspect = buildModeRef.current === 'inspect';
-      for (const [id, runtime] of tileMapRef.current.entries()) {
-        const isSelected = isInspect && id === selectedIdRef.current;
-        const isHovered = isInspect && id === hoveredTileId;
-        const targetY = isSelected ? 0.2 : isHovered ? 0.1 : 0;
-        runtime.group.position.y += (targetY - runtime.group.position.y) * 0.14;
-
-        const mat = runtime.highlightMesh.material as THREE.MeshBasicMaterial;
-        const targetOpacity = isSelected ? 0.9 : isHovered ? 0.5 : 0;
-        mat.opacity += (targetOpacity - mat.opacity) * 0.18;
-      }
-
-      // Pulse and hover-scale build markers
-      const pulse = 1 + Math.sin(t * 4.2) * 0.07;
-      for (const [id, marker] of markerMapRef.current.entries()) {
-        const targetScale = id === hoveredMarkerId ? 1.32 : pulse;
-        marker.scale.x += (targetScale - marker.scale.x) * 0.2;
-        marker.scale.y += (targetScale - marker.scale.y) * 0.2;
-        marker.scale.z += (targetScale - marker.scale.z) * 0.2;
-      }
-
-      controls.update();
-      renderer.render(scene, camera);
-    };
-
-    animate();
+    // Initial render
+    requestRender();
 
     return () => {
-      cancelAnimationFrame(frameId);
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      controls.removeEventListener('change', handleControlsChange);
       window.removeEventListener('resize', handleResize);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
@@ -524,7 +610,7 @@ export function CatanBoard3D({
       disposeObject3D(markersGroup);
       disposeObject3D(beachesGroup);
       disposeObject3D(harborGroup);
-      disposeObject3D(ocean.mesh);
+      disposeObject3D(oceanMesh);
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
