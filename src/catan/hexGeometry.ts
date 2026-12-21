@@ -591,28 +591,34 @@ function decorateDesert(group: THREE.Group, rng: () => number) {
     cactus.rotation.y = rng() * Math.PI;
     group.add(cactus);
   }
+}
 
-  // Classic Catan Robber pawn in the center of the desert
+/**
+ * Builds the standalone low-poly 3D Catan Robber pawn so it can move dynamically across tiles.
+ */
+export function createRobberMesh(): THREE.Group {
   const robber = new THREE.Group();
   const robberMat = flatMat(0x2c2f36, 0.55, 0.2);
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.12, 8), robberMat);
   base.position.y = 0.06;
   base.castShadow = true;
+  base.receiveShadow = true;
   robber.add(base);
 
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.19, 0.42, 8), robberMat);
   body.position.y = 0.33;
   body.castShadow = true;
+  body.receiveShadow = true;
   robber.add(body);
 
   const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 1), robberMat);
   head.position.y = 0.64;
   head.castShadow = true;
+  head.receiveShadow = true;
   robber.add(head);
 
-  robber.position.set(0, TILE_TOP_Y, 0);
-  group.add(robber);
+  return robber;
 }
 
 /**

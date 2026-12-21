@@ -177,3 +177,76 @@ export type BuildAction =
   | { kind: 'city'; vertexId: string; playerId: PlayerId }
   | { kind: 'road'; edgeId: string; playerId: PlayerId };
 
+export type BaseResourceType = Exclude<ResourceType, 'desert'>;
+
+export type DevCardType =
+  | 'knight'
+  | 'road_building'
+  | 'year_of_plenty'
+  | 'monopoly'
+  | 'victory_point';
+
+export interface ResourceCardInstance {
+  id: string;
+  resource: BaseResourceType;
+}
+
+export interface DevCardInstance {
+  id: string;
+  type: DevCardType;
+  boughtOnTurn: number;
+  played: boolean;
+}
+
+export type ResourceCost = Partial<Record<BaseResourceType, number>>;
+
+export type BuildableKey = 'road' | 'settlement' | 'city' | 'dev_card';
+
+export type SetupMode = 'quick' | 'manual';
+
+export type TurnPhase =
+  | 'setup_settlement'
+  | 'setup_road'
+  | 'awaiting_roll'
+  | 'rolling'
+  | 'robber_discard'
+  | 'robber_move'
+  | 'robber_steal'
+  | 'action'
+  | 'game_over';
+
+export interface DiceRollResult {
+  die1: number;
+  die2: number;
+  sum: number;
+  turnNumber: number;
+  rollerId: PlayerId;
+}
+
+export interface PendingDiscardEntry {
+  playerId: PlayerId;
+  requiredCount: number;
+}
+
+export interface PublicPlayerSummary {
+  playerId: PlayerId;
+  isActiveTurn: boolean;
+  publicVp: number;
+  totalVpForOwner: number;
+  settlements: number;
+  cities: number;
+  roads: number;
+  longestRoadLength: number;
+  hasLongestRoad: boolean;
+  playedKnights: number;
+  hasLargestArmy: boolean;
+  resourceCount: number;
+  devCardCount: number;
+}
+
+export interface StealTargetPreview {
+  targetPlayerId: PlayerId;
+  cardCount: number;
+  slots: ReadonlyArray<{ index: number }>;
+}
+

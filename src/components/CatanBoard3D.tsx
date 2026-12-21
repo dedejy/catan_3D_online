@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { getStandardHarbors } from '../catan/boardGenerator';
+import { axialToWorld, getStandardHarbors } from '../catan/boardGenerator';
 import {
   createCoastalBeachesGroup,
   createHarborGroup,
   createHexTileGroup,
   createLowPolyOcean,
+  createRobberMesh,
 } from '../catan/hexGeometry';
 import {
   createCityMesh,
@@ -25,7 +26,7 @@ import {
   PlayerId,
 } from '../catan/types';
 
-interface CatanBoard3DProps {
+export interface CatanBoard3DProps {
   tiles: HexTileData[];
   graph: BoardGraph;
   buildings: Record<string, PlacedBuilding>;
@@ -38,14 +39,37 @@ interface CatanBoard3DProps {
   showTokens: boolean;
   autoRotate: boolean;
   resetCameraTrigger: number;
+  robberTileId?: string;
+  isMovingRobber?: boolean;
   onSelectTile: (tile: HexTileData | null) => void;
   onBuildAtVertex: (vertexId: string) => void;
   onBuildAtEdge: (edgeId: string) => void;
+  onMoveRobber?: (tileId: string) => void;
 }
 
 const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 12.5, 13.5);
 const DEFAULT_TARGET = new THREE.Vector3(0, 0, 0);
 const SURFACE_Y = 0.21;
+const ROBBER_TOKEN_OFFSET_X = 0.48;
+const ROBBER_TOKEN_OFFSET_Z = -0.38;
+
+function getRobberWorldPos(
+  tileId: string,
+  tiles: HexTileData[]
+): { x: number; y: number; z: number } | null {
+  const tile =
+    tiles.find((t) => t.id === tileId) ??
+    tiles.find((t) => t.resource === 'desert') ??
+    tiles[0];
+  if (!tile) return null;
+  const { x, z } = axialToWorld(tile.q, tile.r);
+  const isDesert = tile.resource === 'desert';
+  return {
+    x: x + (isDesert ? 0 : ROBBER_TOKEN_OFFSET_X),
+    y: SURFACE_Y,
+    z: z + (isDesert ? 0 : ROBBER_TOKEN_OFFSET_Z),
+  };
+}
 
 interface TileRuntime {
   data: HexTileData;
@@ -90,10 +114,16 @@ export function CatanBoard3D({
   showTokens,
   autoRotate,
   resetCameraTrigger,
+  robberTileId,
+  isMovingRobber = false,
   onSelectTile,
   onBuildAtVertex,
   onBuildAtEdge,
+  onMoveRobber,
 }: CatanBoard3DProps) {
+  const effectiveRobberTileId =
+    robberTileId ?? tiles.find((t) => t.resource === 'desert')?.id ?? tiles[0]?.id ?? '';
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -101,6 +131,7 @@ export function CatanBoard3D({
   const boardGroupRef = useRef<THREE.Group | null>(null);
   const piecesGroupRef = useRef<THREE.Group | null>(null);
   const markersGroupRef = useRef<THREE.Group | null>(null);
+  const robberMeshRef = useRef<THREE.Group | null>(null);
   const tileMapRef = useRef<Map<string, TileRuntime>>(new Map());
   const markerMapRef = useRef<Map<string, THREE.Group>>(new Map());
   const requestRenderRef = useRef<() => void>(() => {});
@@ -109,17 +140,25 @@ export function CatanBoard3D({
   const showTokensRef = useRef<boolean>(showTokens);
   const buildModeRef = useRef<BuildMode>(buildMode);
   const autoRotateRef = useRef<boolean>(autoRotate);
+  const robberTileIdRef = useRef<string>(effectiveRobberTileId);
+  const isMovingRobberRef = useRef<boolean>(isMovingRobber);
+  const tilesRef = useRef<HexTileData[]>(tiles);
   const onSelectTileRef = useRef(onSelectTile);
   const onBuildAtVertexRef = useRef(onBuildAtVertex);
   const onBuildAtEdgeRef = useRef(onBuildAtEdge);
+  const onMoveRobberRef = useRef(onMoveRobber);
 
   selectedIdRef.current = selectedTileId;
   showTokensRef.current = showTokens;
   buildModeRef.current = buildMode;
   autoRotateRef.current = autoRotate;
+  robberTileIdRef.current = effectiveRobberTileId;
+  isMovingRobberRef.current = isMovingRobber;
+  tilesRef.current = tiles;
   onSelectTileRef.current = onSelectTile;
   onBuildAtVertexRef.current = onBuildAtVertex;
   onBuildAtEdgeRef.current = onBuildAtEdge;
+  onMoveRobberRef.current = onMoveRobber;
 
   // Trigger render when selection changes
   useEffect(() => {
@@ -223,7 +262,21 @@ export function CatanBoard3D({
     requestRenderRef.current();
   }, [graph, buildings, roads]);
 
-  // Rebuild interactive placement markers whenever build mode, active player, or valid spots change
+  // Reposition 3D robber pawn whenever robberTileId or board tiles change
+  useEffect(() => {
+    const robberMesh = robberMeshRef.current;
+    if (!robberMesh) return;
+    const pos = getRobberWorldPos(effectiveRobberTileId, tiles);
+    if (pos) {
+      robberMesh.position.set(pos.x, pos.y, pos.z);
+    }
+    if (rendererRef.current) {
+      rendererRef.current.shadowMap.needsUpdate = true;
+    }
+    requestRenderRef.current();
+  }, [tiles, effectiveRobberTileId]);
+
+  // Rebuild interactive placement markers whenever build mode, robber-move mode, active player, or valid spots change
   useEffect(() => {
     const markersGroup = markersGroupRef.current;
     if (!markersGroup) return;
@@ -231,7 +284,7 @@ export function CatanBoard3D({
     clearGroup(markersGroup);
     markerMapRef.current.clear();
 
-    if (buildMode !== 'inspect') {
+    if (!isMovingRobber && buildMode !== 'inspect') {
       const colorNum = PLAYER_MAP[activePlayer].colorNum;
 
       if (buildMode === 'settlement' || buildMode === 'city') {
@@ -266,7 +319,7 @@ export function CatanBoard3D({
     }
 
     requestRenderRef.current();
-  }, [graph, buildMode, activePlayer, validVertices, validEdges]);
+  }, [graph, buildMode, isMovingRobber, activePlayer, validVertices, validEdges]);
 
   // Initialize Three.js scene once with low-power render-on-demand loop
   useEffect(() => {
@@ -358,16 +411,23 @@ export function CatanBoard3D({
     }
     scene.add(harborGroup);
 
-    // Hex board, placed pieces, and interactive build markers
+    // Hex board, placed pieces, interactive build markers, and dynamic robber pawn
     const boardGroup = new THREE.Group();
     const piecesGroup = new THREE.Group();
     const markersGroup = new THREE.Group();
+    const robberMesh = createRobberMesh();
+    const initialRobberPos = getRobberWorldPos(robberTileIdRef.current, tilesRef.current);
+    if (initialRobberPos) {
+      robberMesh.position.set(initialRobberPos.x, initialRobberPos.y, initialRobberPos.z);
+    }
     scene.add(boardGroup);
     scene.add(piecesGroup);
     scene.add(markersGroup);
+    scene.add(robberMesh);
     boardGroupRef.current = boardGroup;
     piecesGroupRef.current = piecesGroup;
     markersGroupRef.current = markersGroup;
+    robberMeshRef.current = robberMesh;
 
     // Populate initial tiles
     for (const tile of tiles) {
@@ -424,12 +484,24 @@ export function CatanBoard3D({
 
       controls.update();
 
-      // Smooth tile hover/select lift (only in inspect mode)
-      const isInspect = buildModeRef.current === 'inspect';
+      // Smooth tile hover/select lift & highlights (robber-move mode overrides buildMode)
+      const movingRobber = isMovingRobberRef.current;
+      const isInspect = !movingRobber && buildModeRef.current === 'inspect';
       for (const [id, runtime] of tileMapRef.current.entries()) {
+        const isValidRobberDest = movingRobber && id !== robberTileIdRef.current;
+        const isHoveredRobberDest = isValidRobberDest && id === hoveredTileId;
         const isSelected = isInspect && id === selectedIdRef.current;
         const isHovered = isInspect && id === hoveredTileId;
-        const targetY = isSelected ? 0.2 : isHovered ? 0.1 : 0;
+
+        const targetY = movingRobber
+          ? isHoveredRobberDest
+            ? 0.14
+            : 0
+          : isSelected
+            ? 0.2
+            : isHovered
+              ? 0.1
+              : 0;
         const dy = targetY - runtime.group.position.y;
         if (Math.abs(dy) > 0.002) {
           runtime.group.position.y += dy * 0.2;
@@ -439,7 +511,18 @@ export function CatanBoard3D({
         }
 
         const mat = runtime.highlightMesh.material as THREE.MeshBasicMaterial;
-        const targetOpacity = isSelected ? 0.9 : isHovered ? 0.5 : 0;
+        mat.color.setHex(movingRobber ? 0xff7a45 : 0xffd56b);
+        const targetOpacity = movingRobber
+          ? isHoveredRobberDest
+            ? 0.85
+            : isValidRobberDest
+              ? 0.32
+              : 0
+          : isSelected
+            ? 0.9
+            : isHovered
+              ? 0.5
+              : 0;
         const dop = targetOpacity - mat.opacity;
         if (Math.abs(dop) > 0.005) {
           mat.opacity += dop * 0.22;
@@ -482,7 +565,7 @@ export function CatanBoard3D({
     };
 
     const pickMarker = (): { kind: 'vertex' | 'edge'; id: string } | null => {
-      if (buildModeRef.current === 'inspect') return null;
+      if (isMovingRobberRef.current || buildModeRef.current === 'inspect') return null;
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(markersGroup.children, true);
       for (const hit of hits) {
@@ -509,6 +592,19 @@ export function CatanBoard3D({
 
     const handlePointerMove = (event: PointerEvent) => {
       updatePointer(event);
+      if (isMovingRobberRef.current) {
+        hoveredMarkerId = null;
+        const hitTileId = pickTileId();
+        const nextTileId =
+          hitTileId && hitTileId !== robberTileIdRef.current ? hitTileId : null;
+        if (nextTileId !== hoveredTileId) {
+          hoveredTileId = nextTileId;
+          renderer.domElement.style.cursor = hoveredTileId ? 'pointer' : 'grab';
+          scheduleFrame();
+        }
+        return;
+      }
+
       if (buildModeRef.current !== 'inspect') {
         const marker = pickMarker();
         const nextMarkerId = marker ? marker.id : null;
@@ -540,6 +636,14 @@ export function CatanBoard3D({
 
       updatePointer(event);
 
+      if (isMovingRobberRef.current) {
+        const clickedId = pickTileId();
+        if (clickedId && clickedId !== robberTileIdRef.current) {
+          onMoveRobberRef.current?.(clickedId);
+        }
+        return;
+      }
+
       if (buildModeRef.current !== 'inspect') {
         const marker = pickMarker();
         if (marker) {
@@ -565,6 +669,7 @@ export function CatanBoard3D({
       if (hoveredTileId !== null || hoveredMarkerId !== null) {
         hoveredTileId = null;
         hoveredMarkerId = null;
+        renderer.domElement.style.cursor = 'grab';
         scheduleFrame();
       }
     };
@@ -608,6 +713,11 @@ export function CatanBoard3D({
       disposeObject3D(boardGroup);
       disposeObject3D(piecesGroup);
       disposeObject3D(markersGroup);
+      if (robberMeshRef.current) {
+        scene.remove(robberMeshRef.current);
+        disposeObject3D(robberMeshRef.current);
+        robberMeshRef.current = null;
+      }
       disposeObject3D(beachesGroup);
       disposeObject3D(harborGroup);
       disposeObject3D(oceanMesh);
